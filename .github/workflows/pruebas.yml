@@ -1,0 +1,46 @@
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sqlserver:
+    name: SQL Server 2022 · ida y vuelta
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar SQL Server
+        uses: potatoqualitee/mssqlsuite@v1.8
+        with:
+          install: sqlengine
+          version: 2022
+          sa-password: Prueba#Export2026
+      - name: Exportar, recrear y comparar (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          $clave = ConvertTo-SecureString 'Prueba#Export2026' -AsPlainText -Force
+          $cred = New-Object System.Management.Automation.PSCredential('sa', $clave)
+          .\tests\sqlserver\Probar-IdaYVuelta.ps1 -Servidor localhost -Credencial $cred -ConfiarCertificado
+
+  postgresql:
+    name: PostgreSQL · ida y vuelta
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Iniciar el PostgreSQL que trae el runner
+        shell: powershell
+        run: |
+          $servicio = Get-Service -Name 'postgresql*'
+          Set-Service -InputObject $servicio -StartupType Automatic
+          Start-Service -InputObject $servicio
+      - name: Exportar, recrear y comparar (Windows PowerShell 5.1)
+        shell: powershell
+        env:
+          PGPASSWORD: root
+        run: .\tests\postgresql\Probar-IdaYVuelta.ps1 -PgHost 127.0.0.1 -PgPuerto 5432 -PgBin $env:PGBIN

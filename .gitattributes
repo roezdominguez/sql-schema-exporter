@@ -1,0 +1,6 @@
+# Windows PowerShell 5.1 necesita CRLF (y BOM, que se conserva) para leer bien los acentos.
+*.ps1 text eol=crlf
+*.sql text eol=crlf
+# Va después porque en git gana la última regla: los scripts exportados se guardan byte a byte,
+# así el código de los módulos conserva sus saltos de línea originales.
+ejemplo/**/*.sql -text
