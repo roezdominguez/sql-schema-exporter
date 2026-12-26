@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Prueba de ida y vuelta en PostgreSQL: crea una base con casos difíciles, la exporta, la recrea desde
     el script y compara las dos. La contraseña se toma de $env:PGPASSWORD.
@@ -30,9 +30,13 @@ $env:PGCLIENTENCODING = 'UTF8'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 
 function Psql([string]$base, [string[]]$extra) {
-    $out = & $psql -h $PgHost -p $PgPuerto -U $PgUsuario -d $base -X -q -A -t -v ON_ERROR_STOP=1 @extra 2>&1
+    # Con 'Stop', PowerShell 5.1 corta ante cualquier línea en stderr (por ejemplo un NOTICE): se decide por el código de salida.
+    $anterior = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $out = @(& $psql -h $PgHost -p $PgPuerto -U $PgUsuario -d $base -X -q -A -t -v ON_ERROR_STOP=1 @extra 2>&1 | ForEach-Object { "$_" }) }
+    finally { $ErrorActionPreference = $anterior }
     if ($LASTEXITCODE -ne 0) { throw "psql falló en ${base}: $($out -join ' ')" }
-    return @($out | Where-Object { $_ -is [string] -and $_ -ne '' })
+    return @($out | Where-Object { $_ -ne '' -and $_ -notmatch '^(NOTICE|WARNING|HINT|DETAIL):' })
 }
 
 function Borrar([string]$base) { Psql 'postgres' @('-c', "DROP DATABASE IF EXISTS $base WITH (FORCE)") | Out-Null }

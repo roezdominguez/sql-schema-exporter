@@ -714,10 +714,21 @@ function Buscar-PgBin {
     throw 'No encontré pg_dump. Indicar la carpeta con -PgBin "C:\Program Files\PostgreSQL\<versión>\bin".'
 }
 
+# En Windows PowerShell 5.1, con ErrorActionPreference = 'Stop', cualquier línea que un programa escriba en stderr
+# (incluso un NOTICE o WARNING inofensivo) se vuelve un error que corta el script. Se ejecuta con 'Continue' y el
+# éxito se decide solo por el código de salida.
+function Invocar-Nativo([string]$exe, [string[]]$argumentos) {
+    $anterior = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $salida = @(& $exe @argumentos 2>&1 | ForEach-Object { "$_" }) }
+    finally { $ErrorActionPreference = $anterior }
+    return , $salida
+}
+
 function Psql([string]$bin, [string]$base, [string]$consulta) {
-    $salida = & (Join-Path $bin 'psql.exe') -h $PgHost -p $PgPuerto -U $PgUsuario -d $base -X -A -t -F "`t" -v ON_ERROR_STOP=1 -c $consulta 2>&1
+    $salida = Invocar-Nativo (Join-Path $bin 'psql.exe') @('-h', $PgHost, '-p', $PgPuerto, '-U', $PgUsuario, '-d', $base, '-X', '-A', '-t', '-F', "`t", '-v', 'ON_ERROR_STOP=1', '-c', $consulta)
     if ($LASTEXITCODE -ne 0) { throw "psql falló en ${base}: $($salida -join ' ')" }
-    return @($salida | Where-Object { $_ -is [string] -and $_ -ne '' })
+    return @($salida | Where-Object { $_ -ne '' -and $_ -notmatch '^(NOTICE|WARNING|HINT|DETAIL):' })
 }
 
 function Exportar-BasePg([string]$bin, [string]$base, [string]$destino) {
@@ -725,7 +736,7 @@ function Exportar-BasePg([string]$bin, [string]$base, [string]$destino) {
     if (-not (Test-Path $destino)) { New-Item -ItemType Directory -Force $destino | Out-Null }
     $temporal = [IO.Path]::GetTempFileName()
     try {
-        $err = & (Join-Path $bin 'pg_dump.exe') -h $PgHost -p $PgPuerto -U $PgUsuario -d $base --schema-only --no-owner --no-privileges -f $temporal 2>&1
+        $err = Invocar-Nativo (Join-Path $bin 'pg_dump.exe') @('-h', $PgHost, '-p', $PgPuerto, '-U', $PgUsuario, '-d', $base, '--schema-only', '--no-owner', '--no-privileges', '-f', $temporal)
         if ($LASTEXITCODE -ne 0) { throw "pg_dump falló en ${base}: $($err -join ' ')" }
         # pg_dump 17.6+ agrega \restrict con una clave aleatoria en cada ejecución: se quita para que git no vea cambios falsos.
         $lineas = [IO.File]::ReadAllLines($temporal, $Utf8SinBom) | Where-Object { $_ -notmatch '^\\(un)?restrict ' }
