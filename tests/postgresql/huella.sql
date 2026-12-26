@@ -23,7 +23,7 @@ SELECT x FROM (
     UNION ALL
     SELECT 'TRG ' || t.tgname || ' ' || pg_get_triggerdef(t.oid) FROM pg_trigger t WHERE NOT t.tgisinternal
     UNION ALL
-    SELECT 'TYPE ' || n.nspname || '.' || t.typname || ' ' || t.typtype
+    SELECT 'TYPE ' || n.nspname || '.' || t.typname || ' ' || t.typtype::text   -- "char" necesita conversión explícita
       FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
      WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') AND t.typtype IN ('e', 'd')
     UNION ALL
